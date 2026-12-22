@@ -90,7 +90,7 @@ public class Main extends Script {
         if (!config.claudeBridge()) return;
         try {
             bridge = new ClaudeBridge("holiday-events", client, line -> log("{}", line))
-                .noProgressTicks(300)
+                .noProgressTicks(150)
                 .state(this::bridgeState)
                 .dialogue(() -> {
                     if (!api.dialogue.isOpen()) return null;

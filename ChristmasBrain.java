@@ -378,7 +378,15 @@ public final class ChristmasBrain extends HolidayBrain {
         if (decoSpot < ChristmasData.DECORATION_SPOTS.length) {
             WorldPoint p = ChristmasData.DECORATION_SPOTS[decoSpot];
             step = "Looking for decoration boxes (spot " + (decoSpot + 1) + "/4)";
-            if (near(p, 3)) { decoSpot++; return; }
+            if (near(p, 3)) {
+                // At a wiki spot and nothing matched: tell the watcher now, with what the scene does hold.
+                if (triedBoxes.isEmpty()) {
+                    main.incident("decorations_not_found", "Christmas DECORATE: no decoration box matched at spot "
+                        + (decoSpot + 1) + " " + p + "; decoration-like things in the scene: " + decorScan());
+                }
+                decoSpot++;
+                return;
+            }
             walk(p);
             return;
         }
@@ -424,12 +432,39 @@ public final class ChristmasBrain extends HolidayBrain {
         String[] actions = c.getActions();
         if (actions == null) return false;
         for (String a : actions) {
-            if (a == null) continue;
-            for (String want : ChristmasData.BOX_ACTIONS) {
-                if (a.equalsIgnoreCase(want) && (decorName || a.equalsIgnoreCase("Open"))) return true;
-            }
+            if (a == null || a.isEmpty() || a.equalsIgnoreCase("Examine")) continue;
+            if (decorName) return true;   // a decoration-named thing with any real action
+            for (String want : ChristmasData.BOX_ACTIONS) if (a.equalsIgnoreCase(want)) return true;
         }
         return false;
+    }
+
+    /** Everything in the scene whose name looks festive or box-like, with its actions (for incidents). */
+    private List<String> decorScan() {
+        java.util.regex.Pattern like = java.util.regex.Pattern.compile("(?i).*(decor|box|crate|christmas|festive|present|tinsel|bauble|wreath|light|tree).*");
+        Set<String> out = new java.util.LinkedHashSet<>();
+        for (TileObject o : api.objects.searchAll().list()) {
+            if (!ChristmasData.inVarrock(o.getWorldLocation())) continue;
+            ObjectComposition c = composition(o.getId());
+            if (c == null || c.getName() == null || !like.matcher(c.getName()).matches()) continue;
+            out.add("object '" + c.getName() + "' id=" + o.getId() + " actions=" + actionsOf(c.getActions())
+                + " at " + o.getWorldLocation().getX() + "," + o.getWorldLocation().getY());
+            if (out.size() >= 40) break;
+        }
+        for (NPC n : api.npcs.search().list()) {
+            String nm = n.getName();
+            if (nm == null || !like.matcher(nm).matches()) continue;
+            String[] acts = n.getComposition() == null ? null : n.getComposition().getActions();
+            out.add("npc '" + nm + "' id=" + n.getId() + " actions=" + actionsOf(acts)
+                + " at " + n.getWorldLocation().getX() + "," + n.getWorldLocation().getY());
+        }
+        return new ArrayList<>(out);
+    }
+
+    private static String actionsOf(String[] a) {
+        List<String> l = new ArrayList<>();
+        if (a != null) for (String x : a) if (x != null && !x.isEmpty()) l.add(x);
+        return l.toString();
     }
 
     private static String boxAction(ObjectComposition c) {
@@ -782,6 +817,7 @@ public final class ChristmasBrain extends HolidayBrain {
         m.put("idsSeen", new ArrayList<>(idsSeen));
         m.put("varbitLog", new ArrayList<>(varbitLog));
         m.put("newInterfaces", newInterfaces().toString());
+        if (cachedPhase == Phase.DECORATE) m.put("decorScan", decorScan());
         return m;
     }
 }

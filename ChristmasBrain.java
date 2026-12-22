@@ -105,7 +105,9 @@ public final class ChristmasBrain extends HolidayBrain {
 
     @Override public String eventName() { return "Christmas 2026"; }
     @Override public int stage() { return cachedPhase.ordinal(); }
-    @Override public String stageText() { return cachedPhase.label + " (" + cachedPhase.ordinal() + "/" + Phase.DONE.ordinal() + ")"; }
+    @Override public String stageText() {
+        if (lastPhase == null) return "Loading saved progress";
+        return cachedPhase.label + " (" + cachedPhase.ordinal() + "/" + Phase.DONE.ordinal() + ")"; }
     @Override public String completeMessage() { return "Christmas event complete (A Change of Claus)"; }
 
     @Override

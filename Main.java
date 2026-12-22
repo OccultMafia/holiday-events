@@ -83,7 +83,7 @@ public class Main extends Script {
         }
 
         addOverlay(new ScriptPaint(this, config));
-        log("Holiday Events: {} started at stage {}", brain.eventName(), brain.stageText());
+        log("Holiday Events: {} started", brain.eventName());
     }
 
     private void startBridge() {
@@ -130,7 +130,6 @@ public class Main extends Script {
         tickCounter++;
         if (bridge != null) {
             bridge.tick();
-            if (bridge.dumping()) { status("Claude Bridge: dumping cache " + bridge.dumpProgress()); return; }
         }
 
         if (ipc != null) members = ipc.readMembers();
@@ -160,6 +159,7 @@ public class Main extends Script {
         String prog = brain.progress();
         if (!prog.isEmpty()) s = s + " [" + prog + "]";
         if (cursorFlow != null && cursorFlow.enabled()) s = s + " {" + cursorFlow.describe() + "}";
+        if (bridge != null && bridge.dumping()) s = s + " (cache index " + bridge.dumpProgress() + ")";
         status(s);
     }
 

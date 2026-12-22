@@ -36,6 +36,9 @@ final class CombinationLock {
     private char lastLetter;
     private int lastSlot = -1;
     private boolean treeLogged;
+    private int lastSeenTick = -100;
+    private int confirms = 0;
+    private int badReads = 0;
 
     CombinationLock(Main main, Api api, Client client) {
         this.main = main;
@@ -50,6 +53,11 @@ final class CombinationLock {
 
     /** One step towards the code. Null while working; a problem description when it can't go on. */
     String tick(int tick, String code) {
+        if (tick - lastSeenTick > 2) {
+            // Opened afresh (or after a wrong code): forget the last click, keep what the arrows do.
+            lastArrow = null; lastSlot = -1; confirmTicks = -100; clicks = 0; confirms = 0; badReads = 0;
+        }
+        lastSeenTick = tick;
         if (tick - lastClickTick < 2) return null;   // let the last click show
         List<Widget> all = collect();
         List<Widget> slots = new ArrayList<>();
@@ -59,12 +67,17 @@ final class CombinationLock {
         }
         slots.sort((a, b) -> Integer.compare(a.getBounds().x, b.getBounds().x));
         if (slots.size() != code.length()) {
+            // The letters may fill in a tick late, or blink while turning: only a steady miscount is a problem.
+            if (++badReads < 4) return null;
             logTree(all);
             return "the lock shows " + slots.size() + " letter slot(s), the code " + code + " has " + code.length();
         }
+        badReads = 0;
         // Learn what the last arrow did.
         if (lastArrow != null && lastSlot >= 0) {
             char now = letter(slots.get(lastSlot));
+            // The click may land a tick or two late: wait for the letter to move before clicking again.
+            if (now == lastLetter && tick - lastClickTick < 6) return null;
             int d = ((now - lastLetter) % 26 + 26) % 26;
             if (d == 1) learned.put(lastArrow, 1);
             else if (d == 25) learned.put(lastArrow, -1);
@@ -114,11 +127,13 @@ final class CombinationLock {
         }
         // Every letter matches: confirm (again after 6 ticks if the lock stays open).
         if (tick - confirmTicks < 6) return null;
+        if (confirms >= 3) { logTree(all); return "pressed Confirm " + confirms + " times on " + shown + " and the lock stays open (code wrong?)"; }
         Widget confirm = client.getWidget(InterfaceID.CombinationLock.CONFIRM_BUTTON);
         if (confirm == null || confirm.isHidden()) { logTree(all); return "the lock's Confirm button (809.5) isn't shown"; }
         if (!main.cursor(8)) return null;
         boolean sent = click(confirm);
-        main.info("Lock shows {}: Confirm ({})", shown, sent ? "clicked" : "NOT sent");
+        if (sent) confirms++;
+        main.info("Lock shows {}: Confirm ({}, {})", shown, sent ? "clicked" : "NOT sent", confirms);
         confirmTicks = tick;
         lastClickTick = tick;
         return null;
@@ -139,9 +154,10 @@ final class CombinationLock {
             if (w == slot || !clickable(w)) continue;
             Rectangle r = w.getBounds();
             int wx = r.x + r.width / 2, wy = r.y + r.height / 2;
-            if (Math.abs(wx - cx) > Math.max(s.width, 20)) continue;
+            int dx = Math.abs(wx - cx);
+            if (dx > Math.max(s.width, 20)) continue;
             if (above ? wy >= cy : wy <= cy) continue;
-            int d = Math.abs(wy - cy);
+            int d = Math.abs(wy - cy) + 4 * dx;   // a neighbour slot's arrow is level with ours but further across
             if (d < bestD) { bestD = d; best = w; }
         }
         return best;

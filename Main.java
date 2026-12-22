@@ -43,7 +43,7 @@ public class Main extends Script {
         String pairId = config.pairId() == null ? "" : config.pairId().trim();
         slot = Math.max(1, Math.min(8, config.memberSlot()));
         brain = new EventBrain(this, api, client, config, itemManager);
-        autoRun = new AutoRun("Halloween2026").range(20, 50);
+        autoRun = new AutoRun("HolidayEvents").range(20, 50);
 
         if (!pairId.isEmpty()) {
             ipc = new IpcStore(pairId, slot);

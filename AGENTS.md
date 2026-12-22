@@ -1,4 +1,4 @@
-<!-- pureapi-agents a5c62021a6e548446820b05005688191295d6a72904b65cfc46c878ffceea2c0 -->
+<!-- pureapi-agents 273a85ae21b9eb4929ab42f29ab1aa24ae1a0fcea234eaae12cb191635170ffc -->
 # AGENTS.md
 
 Notes for AI coding agents working on this script.
@@ -31,6 +31,29 @@ files, and don't try to build or run the script outside the client.
   the folder in IntelliJ (the Scripter's IntelliJ button) for completion. RuneLite's own classes
   are documented at https://static.runelite.net/runelite-api/apidocs/.
 
+## Sharing code between scripts
+
+A script folder under `~/.runelite/pureapi/scripts` compiles on its own: it can't see another
+folder's classes. To share helpers between scripts, keep them all in one source tree and link it
+with the Scripter's Folders button (or import it from GitHub). A file that sits outside every
+script's own folder is shared, and each script gets it:
+
+```
+my-scripts/src/main/java/
+  com/me/util/Banking.java      shared: every script gets it
+  com/me/fisher/Fisher.java     script 1 (extends Script)
+  com/me/fisher/FishSpots.java  only Fisher gets it
+  com/me/chopper/Chopper.java   script 2
+```
+
+- Give each script `@ScriptManifest(name = "...")`. Without one, scripts that share a root are named
+  after their class.
+- Each script compiles its own copy of the shared classes in its own class loader, so static fields
+  in a helper are not shared between scripts.
+- The sandbox checks the shared code too: a helper that uses something the sandbox refuses stops
+  every sandboxed script that includes it.
+- In a plain script folder, keep helpers in their own files in the folder (see Conventions).
+
 ## Script lifecycle
 
 ```java
@@ -46,6 +69,8 @@ public class Main extends Script {
   wait or block in them: it freezes the game. Do one step per tick and keep state in fields.
 - `onLoop` is ticked by PureApi's `StateManager`, so the break handler pauses it. It runs a human
   reaction time (40 to 450 ms) after each game tick, not the moment the tick arrives.
+  `setTickTiming(TickTiming.RHYTHM)` (`org.pureapps.api.states.TickTiming`, call it in `onStart`)
+  runs it 20 to 150 ms after the tick instead, for tick manipulation.
 - Any exception thrown from the script stops it.
 - Fields set for you: `api` (the PureApi facade), `client` (RuneLite `Client`), `clientThread`.
 - `@Inject` fields and `@Subscribe` methods (RuneLite events from `net.runelite.api.events`) work
@@ -79,6 +104,15 @@ not allowed in sandboxed scripts`. Write scripts that pass the sandbox:
 - When a script truly needs something the sandbox refuses, say so to the user: only they can
   trust the script, and they should read its code first.
 
+## Selling scripts
+
+An approved seller can publish a local or linked script to the script store from its Scripter page
+(Publish) or the Store view (Sell scripts). Only the compiled classes and the folder's other files
+are uploaded, never the `.java` source, `AGENTS.md` or `CLAUDE.md`. Buyers redeem a license key the
+seller sells on their own shop. A sold script starts sandboxed for buyers too, so a script that
+passes the sandbox is easier to sell. Read resources with `openResource(path)`: store scripts have
+no folder on disk.
+
 ## Settings
 
 A script can have settings: one public interface in this folder that extends
@@ -103,13 +137,15 @@ game state on a later tick to see if it worked.
 - `api.npcs`: `search()` (an `NpcQuery`), `interact(name, action)`, `attack(name)`, `talk(name)`.
 - `api.objects`: `search()`, `searchAll()` (every kind of tile object), `interact(name, action)`,
   `interact(tileObject[, action])`. Doors are often walls: also try `api.walls`.
-- `api.groundItems`, `api.players`, `api.widgets`: search and interact the same way. Add `.takeable()` to a ground item search before taking: it drops other players' items on ironman accounts, which the game won't let them take (`pickUp` already does). `api.widgets.make(output, quantity)` picks a product in the "How many do you wish to make?" dialog; pass the quantity, since without it the dialog's own (often 1) is used.
-- `api.inventory`: `contains`, `containsOtherThan(ids or names)` (junk to `depositAllExcept` the same keep list), `count`, `quantity` (`quantity(id)` and `contains(id)` read the inventory container, so they stay right while the GE replaces the inventory panel), `isFull`, `emptySlots`, `interact(name, action)`,
-  `eat` (`ticksSinceEat()` counts from the last eat click by any caller, so two runners don't eat in one food delay), `drink` (also by `Potion`; `Food.pick(api, trip)` picks the best food owned; `food.edible(api)` counts unnoted ones, `food.noted(api)` finds a noted stack), `equip`, `drop`, `dropAll`, `useOnItem`, `useOnNpc`,
+- `api.groundItems`, `api.players`, `api.widgets`: search and interact the same way. Add `.takeable()` to a ground item search before taking: it drops other players' items on ironman accounts, which the game won't let them take (`pickUp` already does). `api.widgets.clickButton(widgetId)` clicks an old button that has no actions (a tanner's "Tan All"), and `api.widgets.clickContinue(widgetId)` an old "Continue..." pause button outside the chat box. `api.widgets.make(output, quantity)` picks a product in the "How many do you wish to make?" dialog; pass the quantity, since without it the dialog's own (often 1) is used.
+- `api.inventory`: `contains`, `containsOtherThan(ids or names)` (junk to `depositAllExcept` the same keep list), `count`, `quantity` (`quantity(id)` and `contains(id)` read the inventory container, so they stay right while the GE replaces the inventory panel), `isFull`, `emptySlots`, `interact(name, action)`, `equip(name or id)` (from the Equipment Stats screen's own item panel while that screen is open),
+  `eat` (`canEat()`: the game's 3-tick food delay since it confirmed the last eat, or 4 ticks since an unconfirmed eat click by any caller, so no eat is wasted inside the delay; `ticksSinceEat()` counts from the last click), `drink` (also by `Potion`; `Food.pick(api, trip)` picks the best food owned, `Food.pick(api, trip, allowed)` only among some, `Food.forFight(api, style, members, allowed)` the best healer owned for a fight (no Jug of wine in melee: `food.lowersAttack()`, `food.suitsStyle(style)`) with `Food.ownedPieces` counting every food owned as its pieces, e.g. `Food.matching("Lobster, Cooked *")::contains` for names a user typed; `food.edible(api)` counts unnoted ones, `food.noted(api)` finds a noted stack), `equip`, `drop`, `dropAll` (queues every drop at once: fine for a few), `dropNext(name)` (call once a tick to empty many slots: 2 to 4 drops at a time in slot order, each slot once, nothing more while earlier inputs still wait, sent with `sameTick` so they all land in the tick, fewer when they don't fit; returns how many are left; `dropNext(query, action, minPerTick, maxPerTick)` sets the option, e.g. "Release" for salamanders, and the pace), `destroy(id)` (an untradeable item with "Destroy" instead of "Drop": call each tick until gone, it clicks Destroy, then the confirm screen's Yes; `isDestroyConfirmOpen()`), `useOnItem`, `useOnNpc`,
   `useOnObject` (any tile object, doors and other walls too).
-- `api.bank`: `isOpen`, `open()`, `openClosest()` (the bank nearest by walking; it walks in the background until `cancelActions()`), `openForTrip(tile)` (the bank on the shortest way to `tile`), `close`, `contains`, `count`, `withdraw(name, qty)`,
+- `api.bank`: `isOpen`, `open()`, `openClosest()` (the bank nearest by walking; it walks in the background until `cancelActions()` or the script stops: stopping a script cancels every bank action it started), `openForTrip(tile)` (the bank on the shortest way to `tile`), `close`, `contains`, `count`, `withdraw(name, qty)`,
   `withdrawAll`, `deposit`, `depositAll`, `depositAllExcept`, `equip(id)` (wield from the open bank's inventory), `setNoting`, `cached()` (last seen bank,
-  readable while closed).
+  readable while closed), `isUnbankable(id)` (an item the bank refused, or an experience lamp: deposits leave it out).
+  A deposit or withdraw of the same item isn't sent again until the last one had time to show in the inventory
+  (2 ticks, 4 after an X amount), so calling `withdraw` each tick sends it once.
   `api.bank.reconcile(Loadout)` brings the open bank's inventory to a target one click per call
   (`Loadout.carrying(Map.of(id, qty))`, `Loadout.keeping("*pickaxe")`, `Loadout.nothing().strippingWorn()`),
   returning false once done; use it instead of separate deposit and withdraw calls.
@@ -117,31 +153,67 @@ game state on a later tick to see if it worked.
   `walkToNearest(points)` walks to the one nearest by path (`getLastTarget()` says which);
   poll `isWalking()`, `isAt(point)` and `getState()` from `onLoop`; `cancel()`; `allows(transport)` says
   whether the walker's options let a walk use a transport. Transports with
-  a fare (tolls, carts, ships) are only used while the inventory holds the coins. Walks work inside
+  a fare (tolls, carts, ships) are used when the inventory holds the coins, or the cached bank does: the walk then
+  stops at a bank on the way and withdraws the fares. Just before using a transport the walk checks the fare and
+  items are still carried (`Transport.paymentCarried(client)`); if they were banked or dropped since, it plans
+  again with one more bank stop allowed, or goes round. A charter back to where the walk has already been
+  (`Transport.landsNear(points, radius)`) is avoided. Walks work inside
   instances too: pass real world tiles. Inside an instance `getWorldLocation()` gives instance tiles;
   `Instances.toReal(client, point)` / `toScene(client, real)` / `playerLocation(client)` convert.
+  `Instances.inHouse(client)` is true inside a player-owned house; a walk from there leaves by the exit portal
+  unless it starts with a teleport.
+  `DesertHeat` sizes waterskins for desert time: `intervalSeconds(wornSlots)`, `waterskins(minutes, interval)`.
   Walks of a player below a `DangerArea`'s safe combat level path around it (e.g. the dark wizards
   south of Varrock, the Draynor jail guards, Lizardman Canyon, the Catacombs of Kourend) unless the
   walk starts or ends inside it. A run-past area (White Wolf Mountain) is crossed instead: the walk
   goes up with run off (`api.run.isHeldOff()`) until the energy covers running across, waits at its
-  edge for it, then runs through.
+  edge for it, then runs through. A player with fewer Hitpoints than its `getRunPastMinHitpoints()`
+  (25 for White Wolf Mountain) goes round it, and when nothing leads round never crosses it
+  (`DangerArea.neverCrossed`): the walk waits for a teleport on cooldown that leads round (a minigame
+  teleport, `Transport.cooldownMinutesLeft(client)`; `api.walker.isWaitingForCooldown()` meanwhile) or finds no path. `api.walker.searchInputs()`
+  closes those areas too, so trip costs priced from it agree with the walk.
 - `api.equipment`, `api.skills`, `api.combat`, `api.prayers`, `api.spells`, `api.dialogue`,
   `api.lamps` (`use(skill)` once per tick: rubs an Antique lamp, picks the skill, confirms; `hasLamp()`),
-  `api.shop` (`open(Shops.Shop)` / `owner(shop)` find the owner by NPC id, not name), `api.ge`, `api.trade`, `api.depositBox`, `api.tabs`, `api.run`, `api.camera`,
-  `api.keyboard`, `api.teleports`, `api.fairyRings`, `api.stealth` (`follow(npc)` once a tick tails an NPC unseen), `api.sailing` (boats: `isOnBoat()`, `sailTo(tile, within)` once a tick until `ARRIVED` (`sailThrough` to pass a point at full speed), `dock()`, `board()` (or `board(type)` with several boats: the gangplank's Board opens the boat selection), `disembark()`, `buyBoat(type, shipwright)` once a tick through the Boat Emporium, deck objects through `interact(name, action)`), `api.login`, `api.breaks`,
+  `api.slayer` (the Slayer task: `hasTask()`, `taskName()` (the game's, e.g. "Cows"), `remaining()`, `initialAmount()`, `task()` (the wiki's `SlayerTask`: monsters that count, `counts(name)`, Slayer/combat levels, quests, items, amount range, weight, `averageAmount()`, `assignable(client)`: the levels and quests met; `SlayerFinisher.byItem(item)` for a finishing item such as the ice cooler, `ready(ratio, scale, maxHp)` once the monster is low enough, `needed(kills)`), `isOnTask(npc)`, `points()`, `streak()`, `area()` (Konar's area; `Slayer.inArea(place, area)`); `getTask(SlayerMaster.TURAEL)` clicks Assignment on the master, then continue the dialogue; `SlayerMaster` (TURAEL, SPRIA, MAZCHNA, VANNAKA, CHAELDAR, KONAR, NIEVE, DURADEL, KRYSTILIA; not Mortimer) has the tile, NPC ids, quest, combat and Slayer levels, `canUse(client)` and `cannotUse(client)` (the reason)),
+  `api.farming` (farming patches, `org.pureapps.api.farming`: `state(FarmPatch)` reads a `PatchState` (WEEDS, EMPTY, GROWING, READY, CHECK_HEALTH, GROWN, STUMP, DISEASED, DEAD) from the patch object's form; `rake`, `harvest`, `checkHealth`, `clear`, `cure`, `use(itemId, patch)` for seeds and compost, `payGardener(patch)` (answer "Yes."), `note(itemId)` at the Tool Leprechaun, `leprechaun(distance)` the nearest one (by id, `Farming.LEPRECHAUN_IDS`); one click a call; `FarmRunPlan` works out a run's stops and bank supplies; `CropXp.of(crop)` a crop's planting and harvest experience, growth minutes and `expectedYield(level)`, `CropXp.best(kind, level)` the fastest crop a level may plant),
+  `api.shop` (`open(Shops.Shop)` / `owner(shop)` find the owner by NPC id, not name), `api.ge` (`openCollectionBox()` / `collectFromBox(toBank)`: collect finished offers at any bank's banker or booth), `api.trade`, `api.depositBox`, `api.tabs`, `api.run`, `api.camera`,
+  `api.keyboard`, `api.teleports`, `api.fairyRings`, `api.stealth` (`follow(npc)` once a tick tails an NPC unseen), `api.herding` (`herd(npc, goal, finalDirection, "Prod")` once a tick drives an animal to a tile with a wielded cattleprod; `canPush(tile, goal, finalDirection)` and `distance(...)` pick which one), `api.sailing` (boats: `isOnBoat()`, `sailTo(tile, within)` once a tick until `ARRIVED` (`sailThrough` to pass a point at full speed; `followCourse(line)` once a tick sails a fixed line of points at full speed, steering 9 tiles ahead along it, until `ARRIVED` at its end, `followCourse(line, hazards)` also sidestepping the tiles in `hazards`, `followCourse(line, hazards, pass)` also passing within 2 tiles of each point in `pass`, `followCourse(line, hazards, pass, reach)` with how far off each such point a sidestep may go (default 2); `setCourseDelay(tiles)` asks for that much more sailing before a hazard no sidestep can round (a bulge in the line); `SeaRoute.course(SeaMap.get(), stops, clearance, bounds)` lays such a line clear of rock), `dock()`, `board()` (or `board(type)` with several boats: the gangplank's Board opens the boat selection), `disembark()`, `buyBoat(type, shipwright)` once a tick through the Boat Emporium, `fastestBoatSlot()` the owned boat that sails fastest, `depositAllToHold()` the cargo hold's Deposit-all, `boatNpc(ids...)` an NPC aboard another boat; `SeaIds` (api.sailing) the ids of things at sea: trial crates, rapids, lightning clouds, Ralph; `CourierTask.isCargo(itemId)` a courier crate; `Shipwreck` (api.data) wreck types, spots, stations and `bestHook`, `BoatPart.named(boat, name)` for facilities, deck objects through `interact(name, action)`), `api.login`, `api.breaks` (`breakFor(ms, reason)` logs out for that long and back in, breaks on or off, e.g. while crops grow),
   `api.config` and `api.activities` (trusted scripts only).
+- Several actions in one game tick (tick manipulation: 3-tick mining or fishing, 1.5-tick teaks):
+  `api.input.sameTick(step, step, ...)`. Each step is an ordinary API call returning a boolean; their
+  clicks are collected, spaced like a practiced hand, and sent only when all of them fit before the
+  tick ends. It returns false and sends nothing when a step fails, another action waits, or they
+  don't fit (about 2 to 3 clicks on different spots, or 4 to 5 same-spot clicks or keys, fit in a
+  tick); try again next tick. Use it with `setTickTiming(TickTiming.RHYTHM)`. `api.input.msLeftInTick()`
+  gives the time left. Give each action as its own step, or chain them in one step with `&&`, so a
+  failed call stops the rest: a block lambda (`() -> { a(); b(); }`) doesn't compile here, since its
+  calls' results would be lost. Plain calls in a row (without `sameTick`) are spaced like a reacting hand, so
+  the second often lands a tick later.
+  ```java
+  @Override public void onStart() { setTickTiming(TickTiming.RHYTHM); }
+  @Override public void onLoop() {
+      api.input.sameTick(
+          () -> api.inventory.useOnItem("Guam leaf", "Swamp tar"),
+          () -> api.objects.interact("Granite rock", "Mine"));
+  }
+  ```
 - Run energy: `api.run.enableIfAbove(n)`, or keep a `new AutoRun("MyScript").range(20, 50)` field
   (`org.pureapps.api.AutoRun`) and call `autoRun.tick(api)` from `onLoop`: it turns run on at a
   random energy in the range, picked again each time run turns off.
 - `api.activities` (`org.pureapps.api.builder`, trusted scripts only): the account builder's
   activities. An `Activity` serves `Goal`s (`Goal.level(Skill.FISHING, 35)`,
   `Goal.count("Tempoross", 20)`, `Goal.quest(Quest.RUNE_MYSTERIES)`, `Goal.item("Raw trout", 150)` to own
-  items, counted with `goal.remaining(api)`, `Goal.tutorialIsland()` to finish Tutorial Island), `rate(goal)` returns a
+  items, counted with `goal.remaining(api)`, `Goal.food(1000)` / `Goal.rawFood(1000)` to own food healing that many
+  Hitpoints in all, any kinds together, `Goal.tutorialIsland()` to finish Tutorial Island), `rate(goal)` returns a
   `Rating` (`Rating.of(xpPerHour, setupMinutes, detail)`, `Rating.unavailable(reason)`, or
   `Rating.needs(ratingOnceMet, Goal.level(Skill.PRAYER, 43), ...)` when only levels or quests are
   missing, which the builder may train first as sub-instructions), `options(goal)` can list more
   `Rating.needs(...)` ratings for a faster way the activity can also skip (e.g. food gathered first), and
-  `start`/`tick`/`stop`/`isRunning`/`canInterrupt` run it. Attach what a rating would do with
+  `start`/`tick`/`stop`/`isRunning`/`canInterrupt` run it; `prepareInterrupt()` is called every
+  tick while the builder wants to stop it, so it can wind down first (e.g. take traps in). `skills()` names the skills its work trains or
+  needs; on a free world the builder never offers an activity using a members-only skill
+  (`org.pureapps.api.data.MembersSkills`: Agility, Herblore, Thieving, Fletching, Slayer, Hunter,
+  Construction, Farming, Sailing), whatever its place's own members flag says. Attach what a rating would do with
   `rating.with(setup)` (any class implementing `org.pureapps.api.builder.Setup`, often an enum of
   spots): the builder calls `start(goal, chosenRating)`, so read `chosen.setup(MySpot.class)` there
   instead of picking again (`start(goal)` alone is the fallback). Override `progress()` to return a
@@ -159,6 +231,10 @@ game state on a later tick to see if it worked.
   `Brutus` (The Ides of Milk's bull, and the boss in the Lumbridge cow field after it): `Brutus.foe()` for the
   combat model, `isSpecialCue(text)`/`isSlam(text)` for his `*snorts*` (slam) and `*growls*` (charge), and
   `dodgeTile(npc, playerTile, slam)` for the tile to step to; `START_GATES` (Release) and `EXIT_GATES` at `GATE`.
+  `Bryophyta` (the moss giantess behind the gate at `GATE` in the Varrock Sewers): `Bryophyta.foe()` for the
+  combat model, `is(npc)`/`isGrowthling(npc)`, `finishesGrowthling(itemName)` (an axe or secateurs; she is
+  immune while growthlings live), `inLair(realTile)`, and the ids `GATE_ID`, `EXIT_ID`, `AXE_LOGS_ID`,
+  `CHEST_ID` and `MOSSY_KEY`.
   `rating.also(Skill.PRAYER, xpPerHour)` lists experience the activity also gives another skill on the way;
   the builder credits it against later level instructions in that skill (`LaterGoals.minutesSaved`), and
   `variants(goal)` can list slower ratings of the same activity with more side-gains (each with its own
@@ -172,8 +248,9 @@ game state on a later tick to see if it worked.
   `CombatTraining.combatStyleFor(skill)` and `CombatTraining.styleFor(skill, weaponStyle)` (the
   attack style that trains a skill); `food.suits(maxHitpoints)` (heals at most half);
   `Cooking.success(cookingLevel, level, stopBurn)`.
-  `TrainingNpc.values()` lists the training spots: the hand-tuned constants (`TrainingNpc.COWS`), then about 900
-  generated from the wiki (`training.tsv`, members spots too, `isMembers()`, `getQuest()`); `valueOf(name())` finds one again.
+  `TrainingNpc.values()` lists the training spots: the hand-tuned constants (`TrainingNpc.COWS`), then about 1000
+  generated from the wiki (`training.tsv`, members spots too, `isMembers()`, `getQuest()`, Slayer monsters with
+  `getSlayerLevel()`/`isTaskOnly()` and `slayerRequirement(slayerLevel, api.slayer.task())`); `valueOf(name())` finds one again.
   `CombatTraining.estimate(fighter, TrainingNpc.COWS, foodHeal, members)` estimates combat xp per hour,
   hit chance and food per hour on a training monster (`CombatTraining.fighter(api, itemManager, skill, loadout)`), with the wiki's
   hit formulas (`hitChance(attackRoll, defenceRoll)`, `averageHit(maxHit)`; each monster attacks with its own
@@ -184,15 +261,19 @@ game state on a later tick to see if it worked.
   whose raw drop cooks into food (`TrainingNpc.getDropFood()`: chickens, cows) until the food covers the rest at a spot that needs it,
   eating the cooked drops there (`lootFedEstimate`, the same monster with the drop's heal; `isEating()`) when that beats resting.
 - `api.combat`: `attackStyles()` (the `AttackStyle` of each combat tab button for the wielded
-  weapon), `setAttackStyle(AttackStyle.AGGRESSIVE)`, `setAutocast(CombatSpell.FIRE_STRIKE, false)`,
+  weapon), `setAttackStyle(AttackStyle.AGGRESSIVE)`, `setAutocast(CombatSpell.FIRE_STRIKE, false)` (`CombatSpell.maxHit(magicLevel)`: a wind, water or earth spell hits as hard as its tier's highest spell the level unlocks, e.g. Wind Strike 8 from Magic 13),
   `combatStyle()` (`CombatStyle` MELEE, RANGED or MAGIC), `eatIfBelow`, `enableSpec`,
   `setAutoRetaliate`, `isCombatGear(itemId)` (equipment with any combat bonus), `canWield(itemId)` (the wield requirements met, from `Weapons`). For a whole setup, `loadout(CombatStyle.RANGED, AttackStyle.RAPID, 200, true)`
-  picks a `CombatLoadout` from the inventory, worn items and cached bank (the melee weapon dealing the most damage per tick; pass a target's Defence level and defence bonuses as two more arguments to pick against it, and a map of item id to quantity after them to pick as if those were owned too; ammo it
+  picks a `CombatLoadout` from the inventory, worn items and cached bank (the melee weapon dealing the most damage per tick with the attack style's own attack types, `WeaponTypes.attackTypes(weaponType, style)`, so a spear, which has no Aggressive button, is never picked for Aggressive; pass a target's Defence level and defence bonuses as two more arguments to pick against it, or a `Foe` as the fifth argument (a flinched `Foe` picks the weapon by damage per swing), and a map of item id to quantity after them to pick as if those were owned too; ammo it
   fires, or the strongest spell the runes pay for plus a staff; falls back to melee; melee also
   wears the best owned `MeleeArmour` the Defence level allows, `getArmour()`); withdraw its
   `getSupplies()`, then call `attack(npc, loadout)` each time the player isn't fighting (one click
   per call: wield, wear armour and ammo, set autocast or attack style, then attack or cast).
-  `Shops` has every shop (owners, tile, stock, `buys(item)`, `sellPrice(value, held, normal)` and `buyPrice`/`buyCost(value, held, normal, amount)` (each one bought raises the next one's price) from the wiki's
+  `attackRange(loadout)` gives the tiles a loadout attacks from (10 for spells, the bow's range,
+  1 for melee). `Safespots.best(TrainingNpc, range)` gives a training spot's safespot (a tile its melee
+  monsters can't reach, with `coverage(range)` of its spawn area attackable from there), and
+  `Safespots.holdsAgainst(client, tile, npc, range)` checks one monster against it in the loaded scene.
+  `Shops` has every shop (owners, tile, stock, `buys(item)`, `sellPrice(value, held, normal)`, `sellableAbove(held, normal, minPercent, max)` (how many to sell before the price falls below a % of the normal-stock price) and `buyPrice`/`buyCost(value, held, normal, amount)` (each one bought raises the next one's price) from the wiki's
   formula; `Shops.nearest(Shops.buying(item, members), here)`; that skips shops with entry requirements,
   `Shops.buying(item, members, client)` keeps those the player can enter, `getRequirements()` lists them). `Drops.forMonster(name, combatLevel)` has the wiki drop
   table of any monster, the version of that level (`chance(members)`, `averageQuantity()`, value); `LootIncome.estimate(...)` rates the coins per hour
@@ -208,6 +289,15 @@ game state on a later tick to see if it worked.
   `FURNACE`, `ANVIL`, `PRAYER_ALTAR`, `RUNE_ALTAR`, `SPINNING_WHEEL`, `LOOM`, `POTTERY_WHEEL`,
   `POTTERY_OVEN`, `WATER`): `Facilities.nearest(Kind.FURNACE, tile, members, null)` (or a filter such
   as `Facility::isRange`), `usable(kind, members, filter)`; each has `getTile()`, `getObjectId()`, `getName()`.
+  `TreeSpots` lists every Woodcutting tree type (`types()`, `type("Yew tree")`: `getLevel()`, `getXp()`,
+  `getLogs()`, `isMembers()`) and every spot where its trees grow, from the game cache:
+  `TreeSpots.nearest("Willow tree", tile, members, s -> s.getTrees() >= 4)`,
+  `usable(typeName, members, woodcuttingLevel, filter)`; each spot has `getTile()` (its middle tree),
+  `getRadius()`, `contains(tile)`, `getTrees()`, `getObjectIds()` and `getOption()` (the chop option:
+  "Chop down", "Chop", "Chop-down", "Cut down" or "Cut"), `getQuests()` and `getSkills()` (what the walk
+  there needs), `getBlocked()` (no route, or no axes allowed). `TreeSpots.unmet(api, spot)` gives why the
+  player can't chop there (quest, level, item, members), or null; `TreeSpots.unmetAccess(api, spot)`
+  the same without the tree's own Woodcutting level (for a spot to use once the level is trained).
 - `api.mistakes`: the occasional human mistake in place of a click (`MistakeType`: `HESITATE`
   skips it, `MISCLICK_NEAR` walks beside the target, `DOUBLE_CLICK`, `WRONG_NEIGHBOUR`,
   `BANK_MISQUANTITY` withdraws 1). Off unless the user turns it on in the PureApi plugin, or the
@@ -215,20 +305,27 @@ game state on a later tick to see if it worked.
   (reset when the script stops). Wrap actions that must not fail in
   `api.mistakes.suppress(() -> api.inventory.interact("Shark", "Eat"))`. Any `interact` can
   return false or do something else, so check the game next tick; never assume a click landed.
+- Every click and key press goes through one input dispatcher, which spaces them like a hand
+  (the cursor's travel time plus a press, never under 180 ms between clicks on different spots).
+  An `interact` that returns true may send its click up to a few hundred ms later, after the last
+  one, and a walk click still waiting is dropped when an action comes. Eating, drinking and
+  prayers go before other clicks. So call one action per tick and check its effect on a later
+  tick; there is no need to space clicks yourself.
 - `api.states`: `priorities(name)` builds a priority selector (`.rule(name, condition, action)`
   in priority order, then `.register()`); `build(name)` builds a state machine. Both are ticked
-  every game tick. Stop them in `onStop` with `api.states.stop(name)`.
+  every game tick. Stop them in `onStop` with `api.states.stop(name)`. `api.states.runningPlugins()` lists the Pure plugins running now (machine names up to their first `:`). `api.launcherLog.log("MyScript", text)` adds a line to the account's PureLauncher history; keep it to decisions worth reading later. A helper that only assists manual play can call `api.states.setAssist(name, () -> !autoOn)`: while that holds, idle mouse and camera moves stay off.
 - `api.quests`: plays a quest written as a `QuestScript` (`org.pureapps.api.quests`):
   `quest()` names RuneLite's `Quest` (a miniquest RuneLite's enum leaves out returns null and
-  overrides `id()` with a `QuestId`, e.g. `QuestId.NATURAL_HISTORY_QUIZ`; read a quest's state with
-  `state(client)`),
+  overrides `id()` with a `QuestId`, e.g. `QuestId.NATURAL_HISTORY_QUIZ` or `QuestId.STRONGHOLD_OF_SECURITY`; read a quest's state with
+  `state(client)` or `QuestId.of(quest).getState(client)`, never RuneLite's `Quest.getState`: Priest in Peril is
+  FINISHED there only once Drezel has blessed the player for Morytania, varp 302 at 61),
   `progress(client)` reads the quest's varp, `finalProgress()` gives its value once finished (for progress bars), `step(ctx, progress)` returns the next step (build
-  them with `QuestSteps.talk`, `interactObject`, `useOnObject`, `pickUp`, `buy`, `dig`, `custom`, ...;
+  them with `QuestSteps.talk`, `talkFrom` (an NPC answered from a set tile, e.g. inside a locked cell), `interactObject`, `useOnObject`, `pickUp`, `buy`, `dig`, `custom`, ...;
   `pickBush(name, tile, done)` for berry bushes, which keep Pick-from while empty; `waitFor(describe, done)`
   for a step that only waits, e.g. a fire burning down, during which the runner fetches other items),
   `afterFinish(ctx)` returns a step to run once the quest is finished (open a reward crate, drop a
   book), or null when nothing is left; `QuestSteps.bankEverything(name)` banks everything carried and
-  worn before a Wilderness trip, `QuestSteps.makeRoom(ctx, slots)` drops junk (or the weakest food)
+  worn before a Wilderness trip, `QuestSteps.bankStripping(name, keepIds)` banks all but `keepIds`, worn items too (`bankStripping(name, keepIds, carry)` also withdraws `carry`) (override `carriesOnlyOwnItems(ctx, progress)` for that stage so bank visits don't fetch later stages' items back), `QuestSteps.makeRoom(ctx, slots)` drops junk (or the weakest food)
   until that many slots are free (for an object or NPC that hands over several items),
   untradeable items the account held before the quest started (`ctx.heldBeforeStart(id)`) are banked
   like junk, not kept as quest items,
@@ -240,10 +337,15 @@ game state on a later tick to see if it worked.
   a step implementing `QuestSteps.WalkInterrupt` is ticked during a walk while `interruptsWalk(ctx)`
   is true (e.g. a monster to attack showed up; the step cancels the walk with `api.walker.cancel()`),
   `items(ctx, progress)` lists `ItemRequirement`s, which the runner takes from the bank or gets
-  through their sources (`.gather(...)`, or `.gather(next, usable)` for a source that runs out such as a quest crate, `.spawns(ItemSpawn.f2p(x, y, plane), ItemSpawn.members(...))` to pick it up from the nearest ground spawn the world allows, `.shop(npc, tile, price)`, `.ge()`); mark an item the
+  through their sources (`.gather(...)`, or `.gather(next, usable)` for a source that runs out such as a quest crate, `.spawns(ItemSpawn.f2p(x, y, plane), ItemSpawn.members(...))` to pick it up from the nearest ground spawn the world allows, `.shop(npc, tile, price)`, `.fromShops()` for every `shops.tsv` shop that sells it and the player may use, looked up each time (picked by the walk, shops the walker can't reach last; prefer it to naming a shop), `.ge()`); mark an item the
   quest hands out with `.fromQuest()` so the runner leaves it (and items gathered with it) for the
   quest's steps, mark an item that is only nice to have with `.ifBanked()` (withdrawn when the
-  bank has it, e.g. toll coins), and
+  bank has it, e.g. toll coins),
+  `combatSpell(ctx, progress)` and `combatStyle(ctx, progress)` fight a stage with a spell or a combat style
+  over the options' (e.g. `CombatStyle.RANGED` to shoot a monster from a safespot: on Rapid, a shortbow and iron
+  arrows assumed when none are owned, so the quest's items buy the loadout's arrows), `rangedFoes(ctx, progress)`
+  lists the foes as shot from a safespot so the builder weighs that Ranged level (`ctx.rangedLevelToWin(foes)`)
+  against melee training, and
   `dialogueOptions()` lists the options to pick. `onMessage(ctx, message)` sees each game message
   and dialogue screen, for steps the game keeps no var for (it is lost on restart). `transports()`
   returns a `Predicate<Transport>` for transports the quest's walks may use even when the walker
@@ -284,13 +386,18 @@ game state on a later tick to see if it worked.
 - `api.waits.waitUntil(condition, timeoutMs)` blocks: only use it off the client thread, which
   only trusted scripts can start.
 
-Queries are fluent filters: `api.npcs.search().withName("Banker").nearestReachable()` returns an
-`Optional`. `nearest()` is straight-line distance and ignores walls; `nearestReachable()` and
+Queries are fluent filters: `api.npcs.search().withId(NpcID.COW).nearestReachable()` returns an
+`Optional`. Find NPCs, objects and items by id (`withId`, RuneLite's gameval `NpcID`/`ObjectID`/`ItemID`),
+not by name: names are shared by different things (three different "Outlaw"s) and change. Item names
+are only for wildcard matching (`"*port reward bag*"`). For a multiloc
+object, `ObjectCompositions.is(id, ids...)` checks its forms and `showsAs(id, ids...)` the form it shows now. `nearest()` is straight-line distance and ignores walls; `nearestReachable()` and
 `reachable()` (NPCs, players, objects, ground items) only find things the player can walk to,
 except that an NPC, player or object query's `nearestReachable()` falls back to the nearest one on
 the player's floor when none can be reached (e.g. behind a closed gate): check
 `Reachability.canReach(target)` and walk to it with `api.walker` (which opens doors) instead of
-clicking it. The facades' `interact(name, ...)` methods already use `nearestReachable()`. An NPC's
+clicking it. An item on a table or other solid tile (`Reachability.isBlocked(tile)`) is only taken
+from a side tile with no wall between (`Reachability.openSides(tile)`): the game's Take click won't walk
+around a wall to one, so walk there first. The same holds for an object beside the player across a wall (`Reachability.wallBetween(a, b)`, side-by-side tiles): walk to one of its `openSides` first. The facades' `interact(name, ...)` methods already use `nearestReachable()`. An NPC's
 `nearestReachable()` and `Reachability.canReach(npc)` also count one across a counter, bars or a
 fence (to talk to a shopkeeper); a melee attack can't reach over those, so pick a monster to fight
 with `api.npcs.search().withName("Cow").alive().notFoughtByOthers().nearestWalkable()` and check

@@ -12,14 +12,14 @@ import java.util.regex.Pattern;
 
 /**
  * File IPC between the clients of one pair (any number of members), adapted from the Soul Wars
- * Dolo Boost script. Every client writes ~/.runelite/halloween2026-ipc/pair-&lt;id&gt;/member-&lt;slot&gt;.json
+ * Dolo Boost script. Every client writes ~/.runelite/holidayevents-ipc/pair-&lt;id&gt;/member-&lt;slot&gt;.json
  * once per tick (and on every cursor hand-off step) and reads every other member file.
  * One snapshot per member, newest wins; a member whose snapshot stops updating goes stale.
  * Needs the script to be Trusted (java.nio.file, System.getProperty).
  */
 public final class IpcStore {
 
-    private static final String SUBPATH = ".runelite/halloween2026-ipc";
+    private static final String SUBPATH = ".runelite/holidayevents-ipc";
 
     private final int slot;
     private final Path baseDir;

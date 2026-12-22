@@ -52,11 +52,13 @@ public final class ChristmasData {
 
     // ── Objects ──────────────────────────────────────────────────────────────
     public static final String BOX_OF_PRESENTS = "Box of presents";
-    /** Names a decoration box may have (the wiki only says "boxes"). */
-    public static final Pattern DECORATION_NAME = Pattern.compile("(?i).*(decoration|christmas|festive|xmas).*");
-    /** A plain "box"/"crate" counts only with one of these actions. */
-    public static final Pattern BOX_NAME = Pattern.compile("(?i).*\\b(box|boxes|crate)\\b.*");
-    public static final String[] BOX_ACTIONS = {"Open", "Search", "Decorate", "Set-up", "Set up", "Unpack", "Take-from", "Take"};
+    /**
+     * The boxes are "Decoration box" multilocs with "Interact" (seen live 2026-12-23, e.g. id 63576 at
+     * 3224,3416); an opened one shows as a "Festive Present" with no actions. Plain crates and boxes
+     * around Varrock ("Crate", "Boxes" with Search) are not part of the event.
+     */
+    public static final Pattern DECORATION_NAME = Pattern.compile("(?i)decoration box(es)?");
+    public static final String[] BOX_ACTIONS = {"Interact", "Open", "Search", "Decorate"};
 
     // ── Items ────────────────────────────────────────────────────────────────
     public static final String LETTER = "Letter from santa";

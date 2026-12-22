@@ -428,22 +428,18 @@ public final class ChristmasBrain extends HolidayBrain {
     private static boolean isDecorationBox(ObjectComposition c) {
         String name = c.getName();
         if (name == null || name.equals("null") || name.equalsIgnoreCase(ChristmasData.BOX_OF_PRESENTS)) return false;
-        boolean decorName = ChristmasData.DECORATION_NAME.matcher(name).matches();
-        boolean boxName = ChristmasData.BOX_NAME.matcher(name).matches();
-        if (!decorName && !boxName) return false;
+        if (!ChristmasData.DECORATION_NAME.matcher(name.trim()).matches()) return false;
         String[] actions = c.getActions();
         if (actions == null) return false;
         for (String a : actions) {
-            if (a == null || a.isEmpty() || a.equalsIgnoreCase("Examine")) continue;
-            if (decorName) return true;   // a decoration-named thing with any real action
-            for (String want : ChristmasData.BOX_ACTIONS) if (a.equalsIgnoreCase(want)) return true;
+            if (a != null && !a.isEmpty() && !a.equalsIgnoreCase("Examine")) return true;
         }
         return false;
     }
 
     /** Everything in the scene whose name looks festive or box-like, with its actions (for incidents). */
     private List<String> decorScan() {
-        java.util.regex.Pattern like = java.util.regex.Pattern.compile("(?i).*(decor|box|crate|christmas|festive|present|tinsel|bauble|wreath|light|tree).*");
+        java.util.regex.Pattern like = java.util.regex.Pattern.compile("(?i).*(decor|box|crate|christmas|festive|present|tinsel|bauble|wreath).*");
         Set<String> out = new java.util.LinkedHashSet<>();
         for (TileObject o : api.objects.searchAll().list()) {
             if (!ChristmasData.inVarrock(o.getWorldLocation())) continue;

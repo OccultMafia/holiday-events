@@ -1,4 +1,4 @@
-<!-- pureapi-agents 273a85ae21b9eb4929ab42f29ab1aa24ae1a0fcea234eaae12cb191635170ffc -->
+<!-- pureapi-agents fc2549f30ae8911a9d29afe8d7c8813c1591c4b3975e6f86a3f471606b3a15cf -->
 # AGENTS.md
 
 Notes for AI coding agents working on this script.
@@ -160,8 +160,6 @@ game state on a later tick to see if it worked.
   (`Transport.landsNear(points, radius)`) is avoided. Walks work inside
   instances too: pass real world tiles. Inside an instance `getWorldLocation()` gives instance tiles;
   `Instances.toReal(client, point)` / `toScene(client, real)` / `playerLocation(client)` convert.
-  `Instances.inHouse(client)` is true inside a player-owned house; a walk from there leaves by the exit portal
-  unless it starts with a teleport.
   `DesertHeat` sizes waterskins for desert time: `intervalSeconds(wornSlots)`, `waterskins(minutes, interval)`.
   Walks of a player below a `DangerArea`'s safe combat level path around it (e.g. the dark wizards
   south of Varrock, the Draynor jail guards, Lizardman Canyon, the Catacombs of Kourend) unless the

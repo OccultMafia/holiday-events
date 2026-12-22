@@ -16,7 +16,7 @@ import org.pureapps.api.input.IdleInput;
 import org.pureapps.api.scripts.Script;
 import org.pureapps.api.scripts.ScriptManifest;
 
-@ScriptManifest(name = "Halloween Event 2026", version = "1.0",
+@ScriptManifest(name = "Holiday Events", version = "1.0",
     description = "Completes the 2026 Halloween event (All trick, no treats). Optional pairing: several "
         + "clients share one human-like cursor over file IPC. Needs Trusted.")
 public class Main extends Script {
@@ -67,7 +67,7 @@ public class Main extends Script {
         }
 
         addOverlay(new ScriptPaint(this, config));
-        log("Halloween Event 2026 started at stage {}", brain.stage());
+        log("Holiday Events (Halloween 2026) started at stage {}", brain.stage());
     }
 
     @Override

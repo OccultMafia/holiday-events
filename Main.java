@@ -9,6 +9,7 @@ import net.runelite.api.GameState;
 import net.runelite.api.Player;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.ClientTick;
+import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.VarbitChanged;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
@@ -253,6 +254,16 @@ public class Main extends Script {
     @Subscribe
     public void onClientTick(ClientTick e) {
         if (cursorFlow != null && !finished) cursorFlow.onClientTick();
+    }
+
+    /** While the combination lock is open, log every menu click (the script's and the player's) to compare them. */
+    @Subscribe
+    public void onMenuOptionClicked(MenuOptionClicked e) {
+        if (!CombinationLock.open(client)) return;
+        info("Menu click: option='{}' target='{}' action={} id={} param0={} param1={} itemId={} widget={}",
+            e.getMenuOption(), Text.removeTags(e.getMenuTarget()), e.getMenuAction(), e.getId(),
+            e.getParam0(), e.getParam1(), e.getItemId(),
+            e.getWidget() == null ? "-" : (e.getWidget().getId() >>> 16) + "." + (e.getWidget().getId() & 0xFFFF) + "[" + e.getWidget().getIndex() + "]");
     }
 
     @Subscribe

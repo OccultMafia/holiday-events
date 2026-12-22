@@ -3,6 +3,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import net.runelite.api.Client;
+import net.runelite.api.MenuAction;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.util.Text;
@@ -209,10 +210,21 @@ final class CombinationLock {
         return false;
     }
 
+    /**
+     * Clicks through the client's own menu path, like a mouse click. The dials turn in a client
+     * script that runs on the menu click: PureApi's widget interact sends the same CC_OP straight
+     * to the server (WIDGET_OPTION [809.4, 4, -1, 1]), which the game ignores, while a hand click
+     * logged as CC_OP id=1 param0=4 param1=53018628 turns the dial (seen live 2026-12-23).
+     */
     private boolean click(Widget w) {
         String[] a = w.getActions();
-        if (a != null) for (String s : a) if (s != null && !s.isEmpty()) return api.widgets.interact(w, s);
-        return api.widgets.clickButton(w.getId());
+        if (a == null) return false;
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] == null || a[i].isEmpty()) continue;
+            client.menuAction(w.getIndex(), w.getId(), MenuAction.CC_OP, i + 1, w.getItemId(), a[i], "");
+            return true;
+        }
+        return false;
     }
 
     /** Every shown widget of the lock, static, dynamic and nested children included. */

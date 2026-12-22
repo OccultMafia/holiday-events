@@ -39,7 +39,7 @@ public final class EventBrain {
     private final Main main;
     private final Api api;
     private final Client client;
-    private final HalloweenConfig config;
+    private final HolidayEventsConfig config;
     private final ItemManager itemManager;
 
     private int tick;
@@ -71,7 +71,7 @@ public final class EventBrain {
     private int roamIdx = 0;
     private boolean rewardClosed = false;
 
-    public EventBrain(Main main, Api api, Client client, HalloweenConfig config, ItemManager itemManager) {
+    public EventBrain(Main main, Api api, Client client, HolidayEventsConfig config, ItemManager itemManager) {
         this.main = main;
         this.api = api;
         this.client = client;

@@ -21,7 +21,7 @@ import org.pureapps.api.scripts.ScriptManifest;
         + "clients share one human-like cursor over file IPC. Needs Trusted.")
 public class Main extends Script {
 
-    @Inject private HalloweenConfig config;
+    @Inject private HolidayEventsConfig config;
     @Inject private IdleInput idleInput;
     @Inject private ItemManager itemManager;
 

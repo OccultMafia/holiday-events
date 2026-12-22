@@ -9,10 +9,10 @@ import org.pureapps.api.overlays.StatusCard;
 public class ScriptPaint extends Overlay {
 
     private final Main main;
-    private final HalloweenConfig config;
+    private final HolidayEventsConfig config;
     private final StatusCard card = new StatusCard();
 
-    ScriptPaint(Main main, HalloweenConfig config) {
+    ScriptPaint(Main main, HolidayEventsConfig config) {
         this.main = main;
         this.config = config;
         setLayer(OverlayLayer.ABOVE_WIDGETS);
@@ -25,7 +25,7 @@ public class ScriptPaint extends Overlay {
         EventBrain b = main.brain();
         if (b == null) return null;
         card.clear();
-        card.title("Halloween 2026");
+        card.title("Holiday Events");
         card.row("Stage", b.stage() + " / 45");
         String prog = b.progress();
         if (!prog.isEmpty()) card.row("Progress", prog);

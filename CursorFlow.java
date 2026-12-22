@@ -33,7 +33,7 @@ public final class CursorFlow {
 
     private final Api api;
     private final Client client;
-    private final HalloweenConfig config;
+    private final HolidayEventsConfig config;
     private final Main main;
     private final IdleInput idleInput;
     private final boolean userIdleMouse;
@@ -84,7 +84,7 @@ public final class CursorFlow {
     private WorldPoint coastLastPos;
     private int coastStillTicks = 0;
 
-    public CursorFlow(Api api, Client client, HalloweenConfig config, Main main, IdleInput idleInput) {
+    public CursorFlow(Api api, Client client, HolidayEventsConfig config, Main main, IdleInput idleInput) {
         this.api = api;
         this.client = client;
         this.config = config;

@@ -4,8 +4,8 @@ import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
 import org.pureapps.api.ui.plugins.ShowIf;
 
-@ConfigGroup("halloween2026")
-public interface HalloweenConfig extends Config {
+@ConfigGroup("holidayevents")
+public interface HolidayEventsConfig extends Config {
 
     // ── Event ────────────────────────────────────────────────────────────────
     @ConfigItem(

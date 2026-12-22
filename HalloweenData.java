@@ -4,8 +4,8 @@ import net.runelite.api.coords.WorldPoint;
  * IDs, tiles and varbits of the 2026 Halloween event ("All trick, no treats"), from the
  * tick-by-tick recording (2026-11-11, world 397) cross-checked with the OSRS wiki.
  */
-public final class EventData {
-    private EventData() {}
+public final class HalloweenData {
+    private HalloweenData() {}
 
     // ── Progress (varbit 16579 / varp 5996) ──────────────────────────────────
     public static final int VARBIT_PROGRESS = 16579;

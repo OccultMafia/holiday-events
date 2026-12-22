@@ -22,11 +22,11 @@ public class ScriptPaint extends Overlay {
 
     @Override
     public Dimension render(Graphics2D g) {
-        EventBrain b = main.brain();
+        HolidayBrain b = main.brain();
         if (b == null) return null;
         card.clear();
-        card.title("Holiday Events");
-        card.row("Stage", b.stage() + " / 45");
+        card.title("Holiday Events: " + b.eventName());
+        card.row("Stage", b.stageText());
         String prog = b.progress();
         if (!prog.isEmpty()) card.row("Progress", prog);
         card.row("Step", b.step());

@@ -1,4 +1,5 @@
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import javax.inject.Inject;
@@ -8,6 +9,8 @@ import net.runelite.api.GameState;
 import net.runelite.api.Player;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.ClientTick;
+import net.runelite.api.events.VarbitChanged;
+import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.util.Text;
@@ -16,18 +19,24 @@ import org.pureapps.api.input.IdleInput;
 import org.pureapps.api.scripts.Script;
 import org.pureapps.api.scripts.ScriptManifest;
 
-@ScriptManifest(name = "Holiday Events", version = "1.0",
-    description = "Completes the 2026 Halloween event (All trick, no treats). Optional pairing: several "
-        + "clients share one human-like cursor over file IPC. Needs Trusted.")
+import claudebridge.ClaudeBridge;
+
+@ScriptManifest(name = "Holiday Events", version = "1.1",
+    description = "Completes OSRS holiday events: pick one in the Event drop-down (Christmas 2026 - A Change of "
+        + "Claus, Halloween 2026 - All trick, no treats). Optional pairing: several clients share one human-like "
+        + "cursor over file IPC. Claude Bridge for new events. Needs Trusted.")
 public class Main extends Script {
 
     @Inject private HolidayEventsConfig config;
     @Inject private IdleInput idleInput;
     @Inject private ItemManager itemManager;
+    @Inject private ConfigManager configManager;
 
     private IpcStore ipc;                 // null when solo (blank Pair ID)
     CursorFlow cursorFlow;                // null when solo
-    private EventBrain brain;
+    private HolidayBrain brain;
+    private ClaudeBridge bridge;          // null when turned off or not trusted
+    private String lastBridgeMark = "";
     private AutoRun autoRun;
     private Map<Integer, IpcStore.MemberState> members = Collections.emptyMap();
 
@@ -42,7 +51,14 @@ public class Main extends Script {
         scriptStartTime = System.currentTimeMillis();
         String pairId = config.pairId() == null ? "" : config.pairId().trim();
         slot = Math.max(1, Math.min(8, config.memberSlot()));
-        brain = new EventBrain(this, api, client, config, itemManager);
+        HolidayEvent event = config.event() == null ? HolidayEvent.CHRISTMAS_2026 : config.event();
+        if (event == HolidayEvent.HALLOWEEN_2026) {
+            brain = new HalloweenBrain(this, api, client, config, itemManager);
+        } else {
+            brain = new ChristmasBrain(this, api, client, config);   // reads christmasReset first
+            if (config.christmasReset()) configManager.setConfiguration("holidayevents", "christmasReset", false);
+        }
+        startBridge();
         autoRun = new AutoRun("HolidayEvents").range(20, 50);
 
         if (!pairId.isEmpty()) {
@@ -67,13 +83,56 @@ public class Main extends Script {
         }
 
         addOverlay(new ScriptPaint(this, config));
-        log("Holiday Events (Halloween 2026) started at stage {}", brain.stage());
+        log("Holiday Events: {} started at stage {}", brain.eventName(), brain.stageText());
+    }
+
+    private void startBridge() {
+        if (!config.claudeBridge()) return;
+        try {
+            bridge = new ClaudeBridge("holiday-events", client, line -> log("{}", line))
+                .noProgressTicks(300)
+                .state(this::bridgeState)
+                .dialogue(() -> {
+                    if (!api.dialogue.isOpen()) return null;
+                    Map<String, Object> d = new LinkedHashMap<>();
+                    d.put("speaker", api.dialogue.getSpeaker());
+                    d.put("text", api.dialogue.getText());
+                    d.put("options", api.dialogue.getOptions());
+                    return d;
+                });
+            if (config.rebuildCache()) {
+                configManager.setConfiguration("holidayevents", "rebuildCache", false);
+                bridge.dumpCache();
+                log("Claude Bridge: rebuilding the cache index");
+            }
+        } catch (Throwable t) {
+            bridge = null;
+            log("Claude Bridge off: it needs file access, mark this script Trusted ({})", t.toString());
+        }
+    }
+
+    private Map<String, Object> bridgeState() {
+        Map<String, Object> m = brain == null ? new LinkedHashMap<>() : brain.debugState();
+        m.put("slot", slot);
+        m.put("paired", ipc != null);
+        return m;
+    }
+
+    /** Writes a Claude Bridge incident (throttled per trigger); just logs when the bridge is off. */
+    public void incident(String trigger, String summary) {
+        log("Incident {}: {}", trigger, summary);
+        if (bridge != null) bridge.incident(trigger, summary, null);
     }
 
     @Override
     public void onLoop() {
         if (finished) return;
         tickCounter++;
+        if (bridge != null) {
+            bridge.tick();
+            if (bridge.dumping()) { status("Claude Bridge: dumping cache " + bridge.dumpProgress()); return; }
+        }
+
         if (ipc != null) members = ipc.readMembers();
         if (client.getGameState() == GameState.LOGGED_IN) {
             runTick();
@@ -86,8 +145,18 @@ public class Main extends Script {
         if (cursorFlow != null) cursorFlow.onLoop(tickCounter, members);
         boolean held = cursorFlow == null || cursorFlow.isHeld();
         if (held && autoRun != null) autoRun.tick(api);   // the run orb is a click too
-        brain.tick(tickCounter);
+        try {
+            brain.tick(tickCounter);
+        } catch (RuntimeException e) {
+            if (bridge != null) bridge.error(e);
+            throw e;
+        }
         String s = brain.step();
+        String mark = brain.stageText() + "|" + brain.progress();
+        if (bridge != null && !mark.equals(lastBridgeMark)) {
+            lastBridgeMark = mark;
+            bridge.progress();
+        }
         String prog = brain.progress();
         if (!prog.isEmpty()) s = s + " [" + prog + "]";
         if (cursorFlow != null && cursorFlow.enabled()) s = s + " {" + cursorFlow.describe() + "}";
@@ -131,10 +200,24 @@ public class Main extends Script {
     }
 
     public Map<Integer, IpcStore.MemberState> members() { return members; }
-    public EventBrain brain() { return brain; }
+    public HolidayBrain brain() { return brain; }
 
     public void info(String format, Object... args) {
         log(format, args);
+        if (bridge != null) bridge.log(format(format, args));
+    }
+
+    /** SLF4J-style {} formatting, for the bridge's copy of the log. */
+    private static String format(String f, Object... args) {
+        StringBuilder sb = new StringBuilder();
+        int a = 0, i = 0;
+        while (i < f.length()) {
+            int j = f.indexOf("{}", i);
+            if (j < 0 || a >= args.length) { sb.append(f, i, f.length()); break; }
+            sb.append(f, i, j).append(args[a++]);
+            i = j + 2;
+        }
+        return sb.toString();
     }
 
     // ── Ending ───────────────────────────────────────────────────────────────
@@ -143,7 +226,7 @@ public class Main extends Script {
         if (finished) return;
         finished = true;
         long secs = (System.currentTimeMillis() - scriptStartTime) / 1000;
-        log("Halloween event complete (varbit 16579 = 45) in {}m {}s", secs / 60, secs % 60);
+        info("{} in {}m {}s", brain.completeMessage(), secs / 60, secs % 60);
         status("Complete");
         stop();
     }
@@ -151,7 +234,7 @@ public class Main extends Script {
     void fail(String reason) {
         if (finished) return;
         finished = true;
-        log("Stopping: {}", reason);
+        info("Stopping: {}", reason);
         status("Stopped: " + reason);
         stop();
     }
@@ -161,7 +244,8 @@ public class Main extends Script {
         if (cursorFlow != null) cursorFlow.onStop();
         try { if (api.walker.isWalking()) api.walker.cancel(); } catch (Throwable ignored) {}
         if (ipc != null) ipc.deleteOwn();
-        log("Stopped at stage {}", brain == null ? -1 : brain.stage());
+        log("Stopped at stage {}", brain == null ? "-" : brain.stageText());
+        if (bridge != null) bridge.close();
     }
 
     // ── Events ───────────────────────────────────────────────────────────────
@@ -169,6 +253,12 @@ public class Main extends Script {
     @Subscribe
     public void onClientTick(ClientTick e) {
         if (cursorFlow != null && !finished) cursorFlow.onClientTick();
+    }
+
+    @Subscribe
+    public void onVarbitChanged(VarbitChanged e) {
+        if (brain == null || finished || e.getVarbitId() < 0) return;
+        brain.onVarbit(e.getVarbitId(), e.getValue());
     }
 
     @Subscribe

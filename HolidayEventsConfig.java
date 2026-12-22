@@ -9,6 +9,16 @@ public interface HolidayEventsConfig extends Config {
 
     // ── Event ────────────────────────────────────────────────────────────────
     @ConfigItem(
+        keyName = "event",
+        name = "Event",
+        description = "The holiday event to complete. Restart the script after changing it.",
+        position = -10
+    )
+    default HolidayEvent event() { return HolidayEvent.CHRISTMAS_2026; }
+
+    // ── Halloween 2026 ───────────────────────────────────────────────────────
+    @ShowIf(key = "event", value = "HALLOWEEN_2026")
+    @ConfigItem(
         keyName = "costumeSet",
         name = "Costume set",
         description = "Halloween set taken from Diango when fewer than 'Costume pieces' Halloween items are worn. "
@@ -17,6 +27,7 @@ public interface HolidayEventsConfig extends Config {
     )
     default CostumeSet costumeSet() { return CostumeSet.SKELETON; }
 
+    @ShowIf(key = "event", value = "HALLOWEEN_2026")
     @ConfigItem(
         keyName = "costumePieces",
         name = "Costume pieces",
@@ -25,6 +36,7 @@ public interface HolidayEventsConfig extends Config {
     )
     default int costumePieces() { return 4; }
 
+    @ShowIf(key = "event", value = "HALLOWEEN_2026")
     @ConfigItem(
         keyName = "riddleAnswer",
         name = "Riddle answer",
@@ -32,6 +44,63 @@ public interface HolidayEventsConfig extends Config {
         position = 2
     )
     default String riddleAnswer() { return "92"; }
+
+    // ── Christmas 2026 ───────────────────────────────────────────────────────
+    @ShowIf(key = "event", value = "CHRISTMAS_2026")
+    @ConfigItem(
+        keyName = "christmasCode",
+        name = "Present box code",
+        description = "The code for the Box of presents east of Varrock Square (wiki: JOLLY).",
+        position = 3
+    )
+    default String christmasCode() { return "JOLLY"; }
+
+    @ShowIf(key = "event", value = "CHRISTMAS_2026")
+    @ConfigItem(
+        keyName = "christmasReset",
+        name = "Reset saved progress",
+        description = "Forget the Christmas progress saved for this account on the next start "
+            + "(switches itself off). Use it if the script thinks it's further than it is.",
+        position = 4
+    )
+    default boolean christmasReset() { return false; }
+
+    // ── Claude Bridge ────────────────────────────────────────────────────────
+    @ConfigSection(
+        name = "Claude Bridge",
+        description = "Lets a Claude Code session watch the script (incidents, live queries, cache index)",
+        position = 7,
+        closedByDefault = true
+    )
+    String bridgeSection = "bridgeSection";
+
+    @ConfigItem(
+        keyName = "claudeBridge",
+        name = "Enable Claude Bridge",
+        description = "Write incidents when the script gets stuck and answer live queries (needs Trusted).",
+        section = "bridgeSection",
+        position = 0
+    )
+    default boolean claudeBridge() { return true; }
+
+    @ConfigItem(
+        keyName = "logVarbits",
+        name = "Log var changes",
+        description = "Log every varbit change (for finding a new event's progress varbit).",
+        section = "bridgeSection",
+        position = 1
+    )
+    default boolean logVarbits() { return true; }
+
+    @ConfigItem(
+        keyName = "rebuildCache",
+        name = "Rebuild cache index",
+        description = "Dump the game cache into the bridge's index on start, so new event NPCs, objects and items "
+            + "can be looked up by name (switches itself off).",
+        section = "bridgeSection",
+        position = 2
+    )
+    default boolean rebuildCache() { return false; }
 
     // ── Pairing ──────────────────────────────────────────────────────────────
     @ConfigSection(

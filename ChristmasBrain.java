@@ -58,6 +58,7 @@ public final class ChristmasBrain extends HolidayBrain {
     }
 
     private final HolidayEventsConfig config;
+    private final CombinationLock lock;
 
     // ── Saved flags ──────────────────────────────────────────────────────────
     private boolean started, decorationsDone, presentsTaken, minionsCalled, dustTalked, minionsGone;
@@ -100,6 +101,7 @@ public final class ChristmasBrain extends HolidayBrain {
     public ChristmasBrain(Main main, Api api, Client client, HolidayEventsConfig config) {
         super(main, api, client);
         this.config = config;
+        this.lock = new CombinationLock(main, api, client);
         this.resetOnLoad = config.christmasReset();
     }
 
@@ -219,10 +221,14 @@ public final class ChristmasBrain extends HolidayBrain {
             + options + "; picked option 1");
     }
 
+    private String code() {
+        return config.christmasCode() == null || config.christmasCode().trim().isEmpty()
+            ? ChristmasData.DEFAULT_CODE : config.christmasCode().trim().toUpperCase();
+    }
+
     @Override
     protected void answerInput() {
-        String code = config.christmasCode() == null || config.christmasCode().trim().isEmpty()
-            ? ChristmasData.DEFAULT_CODE : config.christmasCode().trim().toUpperCase();
+        String code = code();
         if (codeWrong >= 2) { fail("The Box of presents rejected the code " + code + " twice: check the code in the settings"); return; }
         if (codeTries >= 3) { stuck("Typed the code " + code + " " + codeTries + " times and the input box is still open"); return; }
         step = "Enter code " + code;
@@ -239,6 +245,7 @@ public final class ChristmasBrain extends HolidayBrain {
             presentsTaken = true; decorationsDone = true; started = true;
             save();
         }
+        syncFromVarbit();
 
         Phase phase = phase();
         cachedPhase = phase;
@@ -251,6 +258,13 @@ public final class ChristmasBrain extends HolidayBrain {
         if (phase == Phase.DONE && !dialogueOpen()) { step = "Complete"; main.complete(); return; }
         if (api.player.inCutscene()) { step = "Cutscene"; clearPending(); return; }
         if (handleDialogue()) return;
+        if (CombinationLock.open(client)) {
+            clearPending();
+            step = "Combination lock: " + code();
+            String problem = lock.tick(tick, code());
+            if (problem != null) stuck("Box of presents lock: " + problem);
+            return;
+        }
         trackDust();
         if (waitingOnPending()) return;
         if (main.walking()) { step = "Walking: " + step.replace("Walking: ", ""); return; }
@@ -481,6 +495,7 @@ public final class ChristmasBrain extends HolidayBrain {
     private void presentBox() {
         if (needSlots(3)) return;
         Set<Integer> opened = newInterfaces();
+        opened.remove(CombinationLock.GROUP);
         if (!opened.isEmpty()) {
             stuck("The Box of presents opened interface(s) " + opened + " the script doesn't know: the code "
                 + ChristmasData.DEFAULT_CODE + " has to be entered there");
@@ -661,6 +676,18 @@ public final class ChristmasBrain extends HolidayBrain {
 
     private boolean holds(String name) { return itemId(name) >= 0; }
 
+    /** Varbit 17000 (seen live: 5 started, 10 decorations done, 15 letter received) sets the flags it proves. */
+    private void syncFromVarbit() {
+        int v = client.getVarbitValue(ChristmasData.VARBIT_PROGRESS);
+        int hash = flagsHash();
+        if (v >= ChristmasData.STAGE_STARTED) started = true;
+        if (v >= ChristmasData.STAGE_DECORATED) decorationsDone = true;
+        if (flagsHash() != hash) {
+            main.info("Progress varbit {} = {}: flags now {}", ChristmasData.VARBIT_PROGRESS, v, flags());
+            save();
+        }
+    }
+
     private int presentsHeld() {
         int n = 0;
         for (ChristmasData.Child c : ChristmasData.Child.values()) if (holds(c.present)) n++;
@@ -815,6 +842,8 @@ public final class ChristmasBrain extends HolidayBrain {
         m.put("idsSeen", new ArrayList<>(idsSeen));
         m.put("varbitLog", new ArrayList<>(varbitLog));
         m.put("newInterfaces", newInterfaces().toString());
+        m.put("progressVarbit", client.getVarbitValue(ChristmasData.VARBIT_PROGRESS));
+        if (CombinationLock.open(client)) m.put("lockTree", lock.tree());
         if (cachedPhase == Phase.DECORATE) m.put("decorScan", decorScan());
         return m;
     }

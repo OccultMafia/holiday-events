@@ -14,6 +14,12 @@ import net.runelite.api.coords.WorldPoint;
 public final class ChristmasData {
     private ChristmasData() {}
 
+    // ── Progress (varbit 17000, seen live 2026-12-23) ───────────────────────
+    public static final int VARBIT_PROGRESS = 17000;
+    public static final int STAGE_STARTED = 5;      // talked to Anti-Santa, boxes to open
+    public static final int STAGE_DECORATED = 10;   // all boxes opened, letter next
+    public static final int STAGE_LETTER = 15;      // letter received, Box of presents next
+
     // ── NPCs ─────────────────────────────────────────────────────────────────
     public static final String ANTI_SANTA = "Anti-Santa";
 

@@ -1,4 +1,4 @@
-<!-- pureapi-agents fc2549f30ae8911a9d29afe8d7c8813c1591c4b3975e6f86a3f471606b3a15cf -->
+<!-- pureapi-agents 4cb29565f1376cf733f03b9f13811a6651f5b41f327011e4cc4487f8cd3d24fb -->
 # AGENTS.md
 
 Notes for AI coding agents working on this script.
@@ -160,6 +160,8 @@ game state on a later tick to see if it worked.
   (`Transport.landsNear(points, radius)`) is avoided. Walks work inside
   instances too: pass real world tiles. Inside an instance `getWorldLocation()` gives instance tiles;
   `Instances.toReal(client, point)` / `toScene(client, real)` / `playerLocation(client)` convert.
+  `Instances.inHouse(client)` is true inside a player-owned house; a walk from there leaves by the exit portal
+  unless it starts with a teleport.
   `DesertHeat` sizes waterskins for desert time: `intervalSeconds(wornSlots)`, `waterskins(minutes, interval)`.
   Walks of a player below a `DangerArea`'s safe combat level path around it (e.g. the dark wizards
   south of Varrock, the Draynor jail guards, Lizardman Canyon, the Catacombs of Kourend) unless the
@@ -228,7 +230,8 @@ game state on a later tick to see if it worked.
   fight left in the whole quest in `questFoes(ctx, progress)` (default: `foes`).
   `Brutus` (The Ides of Milk's bull, and the boss in the Lumbridge cow field after it): `Brutus.foe()` for the
   combat model, `isSpecialCue(text)`/`isSlam(text)` for his `*snorts*` (slam) and `*growls*` (charge), and
-  `dodgeTile(npc, playerTile, slam)` for the tile to step to; `START_GATES` (Release) and `EXIT_GATES` at `GATE`.
+  `dodgeTile(npc, playerTile, slam)` for the tile to step to; `START_GATES` (Release) and `EXIT_GATES` at `GATE`;
+  `SAFESPOT`, the magic and ranged safespot between the south food troughs (a real tile: map it into the instance).
   `Bryophyta` (the moss giantess behind the gate at `GATE` in the Varrock Sewers): `Bryophyta.foe()` for the
   combat model, `is(npc)`/`isGrowthling(npc)`, `finishesGrowthling(itemName)` (an axe or secateurs; she is
   immune while growthlings live), `inLair(realTile)`, and the ids `GATE_ID`, `EXIT_ID`, `AXE_LOGS_ID`,
@@ -279,7 +282,8 @@ game state on a later tick to see if it worked.
   `canWear(defence, questDone)`, `getShop()` for the shopkeeper and tile, `getPrice()`).
   `MoneyMaker` lists free-to-play money making methods (inputs and outputs per action, the wiki's
   actions per hour, GE buy limits; trusted scripts can rate one with `MoneyMaking.estimate(maker,
-  ItemPrices::price, coins, remaining)`).
+  ItemPrices::price, coins, remaining)`). `MoneyMaker.DYES` and `nextDye(made, available)` pick which of
+  Aggie's dyes to make next (fewest made first).
   `CombatPrayer` lists the free-to-play combat prayers (level, stat multiplier, drain;
   `best(stat, level)`, `ticksPerPoint(prayers, prayerBonus)`, `getPrayer()` for `api.prayers.activate`), and
   `Altars.nearest(tile, members)` the nearest altar a bot may pray at (`getTile()`, `getLocation()`).

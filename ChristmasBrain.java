@@ -79,7 +79,9 @@ public final class ChristmasBrain extends HolidayBrain {
     private final Map<String, Integer> gives = new HashMap<>();
     private final Set<WorldPoint> triedBoxes = new HashSet<>();
     private int decoSpot = 0;
-    private int decoLeftHints = 0;
+    private int decoLeftHints = 0;      // "decorations left" hints with no box clicked since the one before
+    private int boxesSinceHint = 1;     // the first hint (often at the start talk) never counts as empty
+    private int lastDecoHintTick = -100;
     private int notStartedSeen = 0;
     private int antiSpot = 0;
     private final Map<Phase, Integer> antiTalks = new HashMap<>();
@@ -164,7 +166,19 @@ public final class ChristmasBrain extends HolidayBrain {
             main.info("A box says the event isn't started yet ({}x)", notStartedSeen);
         }
         if (t.contains(ChristmasData.STARTED) || t.contains(ChristmasData.DECORATIONS_LEFT)) started = true;
-        if (t.contains(ChristmasData.DECORATIONS_LEFT)) decoLeftHints++;
+        if (t.contains(ChristmasData.DECORATIONS_LEFT) && tick - lastDecoHintTick > 5) {
+            // The line comes twice (dialogue and chat, spaced differently): count it once.
+            lastDecoHintTick = tick;
+            // A box marked done may not have been set up: look at every box again.
+            decoLeftHints = boxesSinceHint == 0 ? decoLeftHints + 1 : 0;
+            main.info("Anti-Santa says decorations are left ({} box clicks since the last hint): retrying every box",
+                boxesSinceHint);
+            boxesSinceHint = 0;
+            triedBoxes.clear();
+            boxTries.clear();
+            decorationIds.clear();
+            decoSpot = 0;
+        }
         if (t.contains(ChristmasData.DECORATIONS_DONE)) { started = true; decorationsDone = true; }
         if (t.contains(ChristmasData.PRESENTS_TAKEN) || t.contains(ChristmasData.PRESENTS_ALL_TAKEN)) {
             started = true; decorationsDone = true; presentsTaken = true;
@@ -343,6 +357,7 @@ public final class ChristmasBrain extends HolidayBrain {
         Optional<NPC> n = api.npcs.search().withName(ChristmasData.ANTI_SANTA).nearestReachable();
         if (n.isPresent()) {
             seen("npc", n.get().getName(), n.get().getId(), n.get().getWorldLocation());
+            antiSpot = 0;   // found: the next phase's search starts at its own hint again
             boolean wasPending = pendingDone != null;
             talkTo(n, hint);
             if (!wasPending && pendingWhat != null && pendingWhat.startsWith("Talk-to")) antiTalks.merge(phase, 1, Integer::sum);
@@ -376,14 +391,14 @@ public final class ChristmasBrain extends HolidayBrain {
             if (!main.cursor(W_ACTION)) return;
             if (api.objects.interact(box, action)) {
                 int tries = boxTries.merge(tile, 1, Integer::sum);
+                boxesSinceHint++;
                 main.info("{} '{}' ({}) at {} [{}] (click {})", action, name, box.getId(), tile, sig, tries);
                 if (tries >= 3) {
                     main.info("Box at {} clicked {} times with no change: skipping it", tile, tries);
                     triedBoxes.add(tile);
                 }
-                final int id = box.getId();
                 pending("Open decoration box", 8, () -> {
-                    boolean ok = dialogueOpen() || !sig.equals(signatureAt(tile, id));
+                    boolean ok = dialogueOpen() || boxSetUpAt(tile);
                     if (ok) { triedBoxes.add(tile); decorationIds.clear(); }
                     return ok;
                 });
@@ -406,12 +421,13 @@ public final class ChristmasBrain extends HolidayBrain {
             walk(p);
             return;
         }
-        if (talks(Phase.DECORATE) >= 3) {
+        if (talks(Phase.DECORATE) >= 5) {
             stuck("Asked Anti-Santa " + talks(Phase.DECORATE) + " times about the decorations without an answer the script knows");
             return;
         }
         if (decoLeftHints >= 2) {
-            stuck("Anti-Santa says decorations are left but no box was found (opened " + triedBoxes.size() + ")");
+            stuck("Anti-Santa says decorations are left but no decoration box is left to click (" + decoLeftHints
+                + " hints with no box between)");
             return;
         }
         talkAnti(Phase.DECORATE, "decorations done?", ChristmasData.STORE_NORTH);
@@ -723,6 +739,17 @@ public final class ChristmasBrain extends HolidayBrain {
             if (o.getId() == id) return signature(composition(id));
         }
         return "gone";
+    }
+
+    /** The tile still holds objects, none of them a decoration box: it was set up (an empty lookup proves nothing). */
+    private boolean boxSetUpAt(WorldPoint tile) {
+        List<TileObject> here = api.objects.searchAll().atLocation(tile).list();
+        if (here.isEmpty()) return false;
+        for (TileObject o : here) {
+            ObjectComposition c = composition(o.getId());
+            if (c != null && isDecorationBox(c)) return false;
+        }
+        return true;
     }
 
     /** Visible interface groups (root widget shown). */
